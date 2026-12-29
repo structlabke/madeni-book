@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Madeni Book</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.png">
+<meta name="theme-color" content="#0b6b3a">
+<style>
+body{font-family:Arial;background:#eef4ef;margin:0;padding:16px;max-width:520px;margin:auto;color:#142}
+h1{text-align:center;color:#0b6b3a;margin:8px 0}
+.card{background:#fff;border-radius:14px;padding:16px;margin:12px 0;box-shadow:0 2px 8px #0001}
+input,select{width:100%;padding:12px;margin:6px 0 12px;border:1px solid #bbb;border-radius:9px;font-size:16px;box-sizing:border-box}
+button{width:100%;padding:13px;margin:6px 0;border:0;border-radius:9px;background:#0b6b3a;color:#fff;font-size:16px;font-weight:bold}
+button.alt{background:#e7f0e9;color:#0b6b3a}
+button.red{background:#c62828}
+button.blue{background:#1565c0}
+.row{display:flex;gap:8px}.row button{flex:1}
+.big{font-size:30px;font-weight:bold;color:#0b6b3a}
+.cust{padding:13px 0;border-bottom:1px solid #eee;cursor:pointer}
+.bal{float:right;font-weight:bold}
+.over{color:#c62828}.ok{color:#0b6b3a}
+small{color:#667}
+nav{display:flex;gap:6px;position:sticky;top:0;background:#eef4ef;padding:8px 0;z-index:2}
+nav button{font-size:14px;padding:10px 4px}
+.hidden{display:none}
+.warn{background:#fff3cd;border:1px solid #e6c200}
+</style>
+</head>
+<body>
+<h1>📒 Madeni Book</h1>
+<div id="lock" class="card hidden">
+<h3>Enter PIN</h3><input id="pinInput" type="password" inputmode="numeric">
+<button onclick="unlock()">Unlock</button>
+</div>
+<div id="app" class="hidden">
+<nav>
+<button onclick="show('home')">Home</button>
+<button onclick="show('customers')">Customers</button>
+<button onclick="show('reports')">Reports</button>
+<button onclick="show('settings')">Settings</button>
+</nav>
+<div id="view"></div>
+</div>
+<script>
+let DB=JSON.parse(localStorage.getItem('madeni')||'{"customers":[],"settings":{}}');
+DB.settings=Object.assign({shop:"",mpesa:"",pin:"",premiumUntil:"",usedCodes:[],lastBackup:""},DB.settings);
+let currentId=null,tab='home';
+const $=id=>document.getElementById(id);
+const save=()=>localStorage.setItem('madeni',JSON.stringify(DB));
+const money=n=>'KES '+Math.abs(n).toLocaleString();
+const bal=c=>c.txns.reduce((s,t)=>s+(t.type=='debt'?t.amount:-t.amount),0);
+const today=()=>new Date().toISOString().slice(0,10);
+const esc=s=>String(s||'').replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
+const PREMIUM_HASHES=['b599b1c24332cfba-d4c1568e1be5e902','b599c58a1405b6f0-d4c16291ca2f0fc6','b5995558e8b553dd-d4c14c607bb3b4db','b599c60612531c5d-d4c15f01a9abdbcb','b599c9ac9d263a6c-d4c15e294e5d197a','b59954465ded5813-d4c14d0b2a820857','b599c1901e25aa45-d4c16194f1dedbb9','b5994512f4b3fae3-d4c14a119e4170ed','b599be1e64ca8ff3-d4c159971f1c05db','b5994a74a8f843bd-d4c146fe499693d1','b599c362def3909c-d4c16081b23cc734','b599d46c3e1f2ce6-d4c165b55853fb94','b599459d988820eb-d4c14998bc3002e1','b59948cab3f15bd2-d4c14ac56ef78fa2','b599aeaf3dc012db-d4c15471ff41999d','b599d320f420fa82-d4c166597b8008c2','b599c71b8fb13729-d4c15fb3fdca563d','b599b92cd5cd3d20-d4c15b2100107e60','b599b1b88579cc06-d4c154e16a36a87e','b599b980663d4ad6-d4c15b104332e416','b59954b40e089929-d4c14cb9ec97eb0f','b599adf431876182-d4c155b989ddd6fc','b599b4bfae224284-d4c153c265103bf2','b599be7a57b7c67c-d4c15973c94486dc','b599c143c1b37638-d4c16230d10c2396','b599ab805031d053-d4c1574dbc65e60d','b599452e6409797e-d4c14a0be2c321ca','b599c0ab77438d85-d4c157f29ce9a41d','b599c2f920f097e0-d4c160f79479b7bc','b59946d80ee42181-d4c148cf138fe055','b599aeafe04aa787-d4c154722d5cdc91','b599d00761d244f0-d4c16544f5eaed72','b599b17debd86454-d4c156625e577396','b599adf72d22bd5a-d4c155b60d5f5728','b599c607cb7ec977-d4c15f04151cb285','b599c7761dbdf2b6-d4c15fa3e313b5b8','b599c62474a94b10-d4c15ef121b69174','b5994735283519e7-d4c149119807084f','b599d0a90b706efa-d4c164f2f575eacc','b599d26ef18da91d-d4c166d2c917c453','b599c95411a31e5b-d4c16050b7696205','b599b9630f819051-d4c15afc7de5bdeb','b599c2e4a84d3811-d4c160d18d4e64d5','b59953f56b522a64-d4c14d3903619a50','b599ae0f85fbc14b-d4c155bebe902e11','b599bce8e0b2770d-d4c158c60b368a7b','b599aecf46283d36-d4c154a2734d9192','b599c57b77344479-d4c1629896b6af6b','b599ca2751cca5f5-d4c15f6478163e4b','b599c46c21ee30e1-d4c1636ee482366f'];
+function hashCode(s){
+ let mask=(1n<<64n)-1n,h1=5381n,h2=52711n;
+ for(let ch of s){let n=BigInt(ch.charCodeAt(0));h1=((h1*33n)^n)&mask;h2=((h2*31n)+n)&mask}
+ return h1.toString(16)+'-'+h2.toString(16);
+}
+function isPremium(){return DB.settings.premiumUntil&&DB.settings.premiumUntil>=today()}
+function norm(p){p=String(p||'').replace(/\D/g,'');if(p.startsWith('0'))p='254'+p.slice(1);if(p.startsWith('7')||p.startsWith('1'))p='254'+p;return p}
+function addDays(d,n){let x=new Date(d);x.setDate(x.getDate()+n);return x.toISOString().slice(0,10)}
+function overdueDays(c){
+ if(bal(c)<=0)return 0;
+ let dues=c.txns.filter(t=>t.type=='debt'&&t.due&&t.due<today()).map(t=>t.due).sort();
+ if(!dues.length)return 0;
+ return Math.floor((new Date(today())-new Date(dues[0]))/86400000);
+}
+if(DB.settings.pin){$('lock').classList.remove('hidden')}else{$('app').classList.remove('hidden');show('home')}
+function unlock(){if($('pinInput').value===DB.settings.pin){$('lock').classList.add('hidden');$('app').classList.remove('hidden');show('home')}else alert('Wrong PIN')}
+function show(t){tab=t;currentId=null;render()}
+function render(){
+ if(currentId)return renderCustomer();
+ if(tab=='home')renderHome();
+ if(tab=='customers')renderCustomers();
+ if(tab=='reports')renderReports();
+ if(tab=='settings')renderSettings();
+}
+function totals(){
+ let owed=0,people=0,paidToday=0;
+ DB.customers.forEach(c=>{let b=bal(c);if(b>0){owed+=b;people++}c.txns.forEach(t=>{if(t.type=='pay'&&t.date==today())paidToday+=t.amount})});
+ return{owed,people,paidToday};
+}
+function backupDue(){
+ if(!DB.customers.length)return false;
+ if(!DB.settings.lastBackup)return true;
+ return (new Date(today())-new Date(DB.settings.lastBackup))/86400000>=7;
+}
+function renderHome(){
+ let t=totals(),over=DB.customers.filter(c=>overdueDays(c)>0).sort((a,b)=>overdueDays(b)-overdueDays(a));
+ $('view').innerHTML=`
+ ${backupDue()?`<div class="card warn"><h3>⚠️ Backup your book</h3><p>Protect your records if this phone is lost.</p><button class="blue" onclick="backup()">Export Backup Now</button></div>`:''}
+ <div class="card"><small>Total owed to me</small><div class="big">${money(t.owed)}</div>
+ <p>${t.people} customers with debt<br>Paid today: <b>${money(t.paidToday)}</b></p></div>
+ ${over.length?`<div class="card"><h3>🔴 Overdue (${over.length})</h3>
+ ${over.map(c=>`<div class="cust"><span class="bal over">${money(bal(c))}</span><b>${esc(c.name)}</b><br><small class="over">Overdue ${overdueDays(c)} day(s)</small>
+ <button onclick="remind('${c.id}')">Remind on WhatsApp</button></div>`).join('')}</div>`:''}
+ <div class="card"><h3>Add Customer</h3>
+ <input id="cname" placeholder="Customer name">
+ <input id="cphone" placeholder="Phone e.g. 0712345678" inputmode="tel">
+ <input id="climit" type="number" placeholder="Credit limit KES (optional)">
+ <button onclick="addCustomer()">+ Add Customer</button>
+ ${isPremium()?'<small>Premium active until '+DB.settings.premiumUntil+'</small>':'<small>Free plan: '+DB.customers.length+'/20 customers</small>'}
+ </div>
+ <div class="card"><h3>Top Debtors</h3>${customerList([...DB.customers].sort((a,b)=>bal(b)-bal(a)).slice(0,5))||'No customers yet'}</div>`;
+}
+function customerList(list){
+ return list.map(c=>{let b=bal(c),d=overdueDays(c);return `
+ <div class="cust" onclick="openCust('${c.id}')">
+ <span class="bal ${b>0?'over':'ok'}">${b<0?'Advance '+money(b):money(b)}</span>
+ <b>${esc(c.name)}</b><br><small>${esc(c.phone)}${d>0?' • <span class="over">Overdue '+d+' day(s)</span>':''}</small></div>`}).join('');
+}
+function renderCustomers(){
+ $('view').innerHTML=`<div class="card"><input id="q" placeholder="Search name or phone" oninput="filterCust()">
+ <div id="clist">${customerList(DB.customers)||'No customers yet'}</div></div>`;
+}
+function filterCust(){
+ let q=$('q').value.toLowerCase();
+ $('clist').innerHTML=customerList(DB.customers.filter(c=>c.name.toLowerCase().includes(q)||c.phone.includes(q)))||'Not found';
+}
+function addCustomer(){
+ let name=$('cname').value.trim(),phone=$('cphone').value.trim(),limit=Number($('climit').value)||0;
+ if(!name||!phone)return alert('Enter name and phone');
+ let dup=DB.customers.find(c=>norm(c.phone)==norm(phone));
+ if(dup)return alert('This phone number already belongs to '+dup.name);
+ if(!isPremium()&&DB.customers.length>=20)return alert('Free limit reached. Activate Premium in Settings.');
+ DB.customers.push({id:Date.now()+'',name,phone,limit,txns:[]});save();render();
+}
+function openCust(id){currentId=id;render()}
+function getCust(id){return DB.customers.find(c=>c.id==(id||currentId))}
+function renderCustomer(){
+ let c=getCust(),b=bal(c),d=overdueDays(c);
+ let lastPay=[...c.txns].reverse().find(t=>t.type=='pay');
+ $('view').innerHTML=`
+ <button class="alt" onclick="show('customers')">← Back</button>
+ <div class="card"><h2>${esc(c.name)}</h2><p>${esc(c.phone)}${c.limit?'<br><small>Credit limit: '+money(c.limit)+'</small>':''}
+ ${d>0?'<br><b class="over">Overdue '+d+' day(s)</b>':''}</p>
+ <div class="big ${b>0?'over':''}">${b<0?'Advance '+money(b):money(b)}</div>
+ <div class="row"><button class="blue" onclick="location.href='tel:${c.phone}'">Call</button>
+ <button onclick="remind()">Remind on WhatsApp</button></div>
+ ${lastPay?`<button class="alt" onclick="sendReceipt('${lastPay.id}')">Send Receipt on WhatsApp</button>`:''}
+ </div>
+ <div class="card"><h3>Add Debt</h3>
+ <input id="item" placeholder="Item e.g. Unga 2kg">
+ <input id="damt" type="number" placeholder="Amount KES">
+ <label>Due date</label><input id="due" type="date" value="${addDays(today(),7)}">
+ <button class="red" onclick="addTxn('debt')">+ Add Debt</button></div>
+ <div class="card"><h3>Record Payment</h3>
+ <input id="pamt" type="number" placeholder="Amount paid KES">
+ <select id="method"><option>Cash</option><option>M-Pesa</option></select>
+ <input id="mpcode" placeholder="M-Pesa code (optional)">
+ <button onclick="addTxn('pay')">Record Payment</button></div>
+ <div class="card"><h3>History</h3>
+ ${[...c.txns].reverse().map(t=>`<div class="cust">
+ <span class="bal ${t.type=='debt'?'over':'ok'}">${t.type=='debt'?'+':'-'}${money(t.amount)}</span>
+ <b>${t.type=='debt'?esc(t.item||'Debt'):'Payment ('+esc(t.method)+')'}</b>
+ <br><small>${t.date}${t.due?' • Due '+t.due:''}${t.code?' • Code '+esc(t.code):''}${t.edited?' • edited':''}</small>
+ <div class="row"><button class="alt" onclick="editTxn('${t.id}')">Edit</button>
+ <button class="alt" onclick="delTxn('${t.id}')">Delete</button></div></div>`).join('')||'No history'}
+ </div>
+ <button class="red" onclick="delCustomer()">Delete Customer</button>`;
+}
+function addTxn(type){
+ let c=getCust();
+ let amount=Number(type=='debt'?$('damt').value:$('pamt').value);
+ if(!amount||amount<=0)return alert('Enter valid amount');
+ if(type=='debt'&&c.limit&&bal(c)+amount>c.limit){
+   if(!confirm('Warning: This exceeds '+c.name+' credit limit of '+money(c.limit)+'. Continue?'))return;
+ }
+ let txn={id:Date.now()+'',type,amount,
+   item:type=='debt'?$('item').value.trim():'',
+   due:type=='debt'?$('due').value:'',
+   method:type=='pay'?$('method').value:'',
+   code:type=='pay'?$('mpcode').value.trim().toUpperCase():'',
+   date:today(),edited:false};
+ c.txns.push(txn);save();render();
+ if(type=='pay'&&confirm('Payment recorded. Send receipt on WhatsApp?'))sendReceipt(txn.id);
+}
+function editTxn(id){
+ let t=getCust().txns.find(x=>x.id==id);
+ let v=prompt('New amount',t.amount);if(v===null)return;
+ v=Number(v);if(!v||v<=0)return alert('Invalid amount');
+ t.amount=v;t.edited=true;save();render();
+}
+function delTxn(id){if(confirm('Delete this entry?')){let c=getCust();c.txns=c.txns.filter(t=>t.id!=id);save();render()}}
+function delCustomer(){if(confirm('Delete customer and all history?')){DB.customers=DB.customers.filter(c=>c.id!=currentId);save();show('customers')}}
+function shopReady(){
+ if(!DB.settings.shop||DB.settings.shop=='My Shop'){alert('Add your shop name in Settings first');show('settings');return false}
+ if(!DB.settings.mpesa){alert('Add your M-Pesa number in Settings first');show('settings');return false}
+ return true;
+}
+function remind(id){
+ if(!shopReady())return;
+ let c=getCust(id),b=bal(c);
+ if(b<=0)return alert(c.name+' has no balance');
+ let paidMsg='Hello, I am '+c.name+'. I have paid '+money(b)+' via M-Pesa. Please confirm and update my balance.';
+ let paidLink='https://wa.me/'+norm(DB.settings.mpesa)+'?text='+encodeURIComponent(paidMsg);
+ let msg='Hello '+c.name+', this is '+DB.settings.shop+'.\nYour balance is '+money(b)+'.\nPlease pay via M-Pesa to '+DB.settings.mpesa+'.\nAfter paying, tap here to notify us: '+paidLink+'\nThank you.';
+ window.open('https://wa.me/'+norm(c.phone)+'?text='+encodeURIComponent(msg));
+}
+function sendReceipt(payId){
+ if(!shopReady())return;
+ let c=getCust(),t=c.txns.find(x=>x.id==payId),b=bal(c);
+ let msg='Hello '+c.name+', this is '+DB.settings.shop+'.\nPayment received: '+money(t.amount)+(t.code?' (M-Pesa code '+t.code+')':'')+'.\nYour new balance is '+(b<0?'Advance '+money(b):money(b))+'.\nThank you.';
+ window.open('https://wa.me/'+norm(c.phone)+'?text='+encodeURIComponent(msg));
+}
+function sumRange(type,days){
+ let from=new Date();from.setDate(from.getDate()-days);
+ let s=0;DB.customers.forEach(c=>c.txns.forEach(t=>{if(t.type==type&&new Date(t.date)>=from)s+=t.amount}));return s;
+}
+function renderReports(){
+ if(!isPremium()){$('view').innerHTML='<div class="card"><h3>🔒 Premium</h3><p>Reports are Premium. KES 200 for 30 days. Activate in Settings.</p></div>';return}
+ $('view').innerHTML=`<div class="card"><h3>Reports</h3>
+ <p>Debt given (7 days): <b>${money(sumRange('debt',7))}</b></p>
+ <p>Paid (7 days): <b>${money(sumRange('pay',7))}</b></p>
+ <p>Debt given (30 days): <b>${money(sumRange('debt',30))}</b></p>
+ <p>Paid (30 days): <b>${money(sumRange('pay',30))}</b></p></div>
+ <div class="card"><h3>Top Debtors</h3>${customerList([...DB.customers].sort((a,b)=>bal(b)-bal(a)).slice(0,10))}</div>`;
+}
+function renderSettings(){
+ let s=DB.settings;
+ $('view').innerHTML=`<div class="card"><h3>Settings</h3>
+ <label>Shop name (shown to customers)</label><input id="shop" placeholder="e.g. Baraka Duka" value="${esc(s.shop=='My Shop'?'':s.shop)}">
+ <label>Your M-Pesa number</label><input id="mpesa" placeholder="e.g. 0712345678" value="${esc(s.mpesa)}">
+ <label>PIN (leave blank = no PIN)</label><input id="pin" value="${esc(s.pin)}" inputmode="numeric">
+ <button onclick="saveSettings()">Save Settings</button></div>
+ <div class="card"><h3>Premium ${isPremium()?'✅ Active until '+s.premiumUntil:''}</h3>
+ <p>KES 200 for 30 days. Unlimited customers + reports.</p>
+ <p>1. Pay <b>KES 200</b> via M-Pesa to <b>0720060229</b> (Aron Kipkoech)<br>2. Tap button below, send payment screenshot<br>3. You receive activation code, enter it here</p>
+<button onclick="window.open('https://wa.me/254713423215?text='+encodeURIComponent('Hello Aron, I have paid KES 200 for Madeni Book Premium. My shop is '+(DB.settings.shop||'')+'. Please send my activation code.'))">WhatsApp Aron for Code</button>
+ <input id="code" placeholder="Activation code e.g. MB-XXXX-XXXX">
+ <button onclick="activate()">Activate / Renew Premium</button></div>
+ <div class="card"><h3>Backup</h3>
+ <small>${s.lastBackup?'Last backup: '+s.lastBackup:'No backup yet'}</small>
+ <button class="blue" onclick="backup()">Export Backup</button>
+ <label>Restore backup</label><input type="file" accept=".json" onchange="restore(event)">
+ </div>`;
+}
+function validPhone(p){return /^254[71]\d{8}$/.test(norm(p))}function saveSettings(){if($('mpesa').value.trim()&&!validPhone($('mpesa').value))return alert('Enter a valid phone number e.g. 0712345678');
+ DB.settings.shop=$('shop').value.trim();
+ DB.settings.mpesa=$('mpesa').value.trim();
+ DB.settings.pin=$('pin').value.trim();
+ save();alert('Saved');
+}
+function activate(){
+ let code=$('code').value.trim().toUpperCase();
+ let hash=hashCode(code);
+ DB.settings.usedCodes=DB.settings.usedCodes||[];
+ if(!PREMIUM_HASHES.includes(hash))return alert('Wrong code');
+ if(DB.settings.usedCodes.includes(hash))return alert('This code was already used on this phone');
+ DB.settings.usedCodes.push(hash);
+ let start=isPremium()?DB.settings.premiumUntil:today();
+ DB.settings.premiumUntil=addDays(start,30);
+ save();alert('Premium active until '+DB.settings.premiumUntil);render();
+}
+function backup(){
+ DB.settings.lastBackup=today();save();
+ let a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(DB)],{type:'application/json'}));
+ a.download='madeni-backup.json';a.click();render();
+}
+function restore(e){
+ let f=e.target.files[0];if(!f)return;
+ let r=new FileReader();
+ r.onload=()=>{try{DB=JSON.parse(r.result);DB.settings=Object.assign({shop:"",mpesa:"",pin:"",premiumUntil:"",usedCodes:[],lastBackup:""},DB.settings);save();alert('Restored');show('home')}catch{alert('Bad backup file')}};
+ r.readAsText(f);
+}
+if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js')}
+</script>
+</body>
+</html>
